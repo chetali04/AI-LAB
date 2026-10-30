@@ -1,0 +1,56 @@
+
+from itertools import product
+
+print("P Q R | Q->P | P->~Q | QvR | KB")
+
+for P, Q, R in product([True, False], repeat=3):
+
+    # Given knowledge base sentences
+    S1 = (not Q) or P
+    S2 = (not P) or (not Q)
+    S3 = Q or R
+
+    # Knowledge base
+    KB = S1 and S2 and S3
+
+    # Print truth table
+    print(
+        f"{int(P)} {int(Q)} {int(R)} |"
+        f"   {int(S1)}  |"
+        f"   {int(S2)}   |"
+        f"  {int(S3)}  |"
+        f" {int(KB)}"
+    )
+
+    # Display models
+    if KB:
+        print("Model:", P, Q, R)
+
+print("\nEntailment Results:")
+
+# Check entailments
+entails_R = True
+entails_R_implies_P = True
+entails_Q_implies_R = True
+
+for P, Q, R in product([True, False], repeat=3):
+
+    S1 = (not Q) or P
+    S2 = (not P) or (not Q)
+    S3 = Q or R
+
+    KB = S1 and S2 and S3
+
+    if KB:
+        if not R:
+            entails_R = False
+
+        if not ((not R) or P):
+            entails_R_implies_P = False
+
+        if not ((not Q) or R):
+            entails_Q_implies_R = False
+
+print("KB entails R:", entails_R)
+print("KB entails R -> P:", entails_R_implies_P)
+print("KB entails Q -> R:", entails_Q_implies_R)
