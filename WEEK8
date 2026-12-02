@@ -1,0 +1,184 @@
+# -*- coding: utf-8 -*-
+
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Generator
+
+
+@dataclass(frozen=True)
+class Atom:
+    predicate: str
+    args: tuple
+
+    def __init__(self, predicate: str, *args: str):
+        object.__setattr__(self, "predicate", predicate)
+        object.__setattr__(self, "args", tuple(args))
+
+    def __str__(self):
+        return f"{self.predicate}({', '.join(self.args)})"
+
+
+@dataclass(frozen=True)
+class Rule:
+    premises: List[Atom]
+    conclusion: Atom
+
+    def __str__(self):
+        lhs = " ^ ".join(str(p) for p in self.premises)
+        return f"{lhs} => {self.conclusion}"
+
+
+def print_student_header(name, usn):
+    print("+" + "-" * 30 + "+" + "-" * 30 + "+")
+    print(f"| {'Name: ' + name:<30}| {'USN: ' + usn:<30}|")
+    print("+" + "-" * 30 + "+" + "-" * 30 + "+")
+    print()
+
+
+def is_variable(term):
+    return isinstance(term, str) and len(term) > 0 and term[0].islower()
+
+
+def unify(x, y, theta=None):
+    if theta is None:
+        theta = {}
+
+    if x == y:
+        return theta
+
+    if isinstance(x, str) and is_variable(x):
+        return unify_var(x, y, theta)
+
+    if isinstance(y, str) and is_variable(y):
+        return unify_var(y, x, theta)
+
+    if isinstance(x, Atom) and isinstance(y, Atom):
+        if x.predicate != y.predicate or len(x.args) != len(y.args):
+            return None
+
+        for a, b in zip(x.args, y.args):
+            theta = unify(a, b, theta)
+            if theta is None:
+                return None
+        return theta
+
+    return None
+
+
+def unify_var(var, x, theta):
+    if var in theta:
+        return unify(theta[var], x, theta)
+
+    if isinstance(x, str) and is_variable(x) and x in theta:
+        return unify(var, theta[x], theta)
+
+    new_theta = theta.copy()
+    new_theta[var] = x
+    return new_theta
+
+
+def subst(theta, expr):
+    if isinstance(expr, str):
+        while is_variable(expr) and expr in theta:
+            expr = theta[expr]
+        return expr
+
+    if isinstance(expr, Atom):
+        return Atom(expr.predicate, *(subst(theta, arg) for arg in expr.args))
+
+    return expr
+
+
+_var_counter = 0
+
+
+def standardize_variables(rule):
+    global _var_counter
+    _var_counter += 1
+    mapping = {}
+
+    def rename_atom(atom):
+        args = []
+        for arg in atom.args:
+            if is_variable(arg):
+                if arg not in mapping:
+                    mapping[arg] = f"{arg}_{_var_counter}"
+                args.append(mapping[arg])
+            else:
+                args.append(arg)
+        return Atom(atom.predicate, *args)
+
+    return Rule(
+        [rename_atom(p) for p in rule.premises],
+        rename_atom(rule.conclusion)
+    )
+
+
+def find_all_substitutions(premises, kb, theta=None):
+    if theta is None:
+        theta = {}
+
+    if not premises:
+        yield theta
+        return
+
+    first = subst(theta, premises[0])
+
+    for fact in kb:
+        new_theta = unify(first, fact, theta)
+        if new_theta is not None:
+            yield from find_all_substitutions(
+                premises[1:], kb, new_theta
+            )
+
+
+def forward_chain(kb, rules):
+    kb = list(kb)
+    inferred = True
+
+    print("Initial Knowledge Base:")
+    for fact in kb:
+        print(fact)
+
+    print("\nForward Chaining Process:")
+
+    while inferred:
+        inferred = False
+
+        for rule in rules:
+            rule = standardize_variables(rule)
+
+            for theta in find_all_substitutions(rule.premises, kb):
+                new_fact = subst(theta, rule.conclusion)
+
+                if new_fact not in kb:
+                    kb.append(new_fact)
+                    inferred = True
+                    print("Inferred:", new_fact)
+
+    return kb
+
+
+# Main Program
+print_student_header("Chetali Kabra", "1WA24CS093")
+
+kb = [
+    Atom("Parent", "John", "Mary"),
+    Atom("Parent", "Mary", "Sam"),
+    Atom("Parent", "John", "David")
+]
+
+rules = [
+    Rule(
+        [Atom("Parent", "x", "y"),
+         Atom("Parent", "y", "z")],
+        Atom("Grandparent", "x", "z")
+    )
+]
+
+result = forward_chain(kb, rules)
+
+print("\nFinal Knowledge Base:")
+for fact in result:
+    print(fact)
+
+print("\nForward Chaining Completed Successfully!")
